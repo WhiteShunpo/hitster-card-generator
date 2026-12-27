@@ -425,7 +425,7 @@ if songs:
         column_config={
             "Artist": st.column_config.TextColumn("Artist", disabled=False),
             "Song": st.column_config.TextColumn("Song", disabled=False),
-            "Year": st.column_config.NumberColumn("Year", min_value=1900, max_value=2030, step=1,
+            "Year": st.column_config.NumberColumn("Year", min_value=1000, max_value=2030, step=1,
                                                    help="Edit this to fix incorrect years!"),
             "Source": st.column_config.TextColumn("Source", disabled=True, 
                                                    help="Where the year came from"),
