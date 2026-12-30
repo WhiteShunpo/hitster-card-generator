@@ -300,36 +300,51 @@ def fetch_spotify_playlist(playlist_url, client_id, client_secret):
         'grant_type': 'client_credentials',
         'client_id': client_id,
         'client_secret': client_secret,
-    })
+    }, timeout=30)
+    auth_response.raise_for_status()
     access_token = auth_response.json()['access_token']
     
     headers = {'Authorization': f'Bearer {access_token}'}
 
     # Fetch playlist metadata (name only — the embedded `tracks` object was
-    # removed from this endpoint by Spotify, so we paginate via /tracks below)
+    # removed from this endpoint by Spotify, so we paginate via /items below)
     meta_response = requests.get(
         f'https://api.spotify.com/v1/playlists/{playlist_id}?fields=name',
         headers=headers,
+        timeout=30,
     )
+    meta_response.raise_for_status()
     meta = meta_response.json()
     playlist_name = meta.get('name', 'Unknown')
     print(f"Playlist: {playlist_name}")
 
-    # Fetch tracks via the dedicated tracks endpoint (paginated, max 100/page)
+    # Personal apps use /items; the former /tracks endpoint was removed.
     tracks_response = requests.get(
-        f'https://api.spotify.com/v1/playlists/{playlist_id}/tracks',
+        f'https://api.spotify.com/v1/playlists/{playlist_id}/items',
         headers=headers,
+        timeout=30,
     )
+    tracks_response.raise_for_status()
     tracks_page = tracks_response.json()
-    all_tracks = tracks_page.get('items', [])
+    all_tracks = list(tracks_page['items'])
     next_url = tracks_page.get('next')
 
     while next_url:
         print(f"Fetching more tracks... (currently have {len(all_tracks)})")
-        response = requests.get(next_url, headers=headers)
+        response = requests.get(next_url, headers=headers, timeout=30)
+        response.raise_for_status()
         data = response.json()
-        all_tracks.extend(data.get('items', []))
+        all_tracks.extend(data['items'])
         next_url = data.get('next')
+
+    expected_total = tracks_page['total']
+    if len(all_tracks) != expected_total:
+        raise ValueError(
+            f'Incomplete playlist: received {len(all_tracks)} of {expected_total} items. '
+            'Please retry fetching the playlist.'
+        )
+    if not all_tracks:
+        raise ValueError('Spotify returned an empty playlist; no PDF will be created.')
 
     print(f"✓ Fetched all {len(all_tracks)} tracks!")
 
@@ -355,7 +370,13 @@ def parse_playlist_data(playlist_data):
     songs = []
 
     for item in tracks:
-        track = item['track']
+        # Current responses use "item"; accept older cached "track" data too.
+        track = item.get('item') if 'item' in item else item.get('track')
+        if not track or track.get('is_local') or track.get('type', 'track') != 'track':
+            raise ValueError(
+                'Playlist contains an unavailable, local, or non-song item. '
+                'Cannot create Spotify song cards for every playlist entry.'
+            )
 
         name = track['name']
         artist = track['artists'][0]['name']
