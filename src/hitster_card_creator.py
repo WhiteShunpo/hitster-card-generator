@@ -87,6 +87,9 @@ def generate_hitster_cards(db, playlist_url=None, client_id=None, client_secret=
         return
     
 
+    if not songs:
+        raise ValueError('No songs found. No PDF created. Retry with --fetch.')
+
     # --- CARD GENERATION ---
     print(f"\nStep 2: Generating {len(songs)} cards...")
     release_years = [song['year'] for song in songs]
@@ -96,7 +99,7 @@ def generate_hitster_cards(db, playlist_url=None, client_id=None, client_secret=
         
         qr_code = utils.create_qr_code(song['link'])
         utils.create_qr_with_neon_rings(qr_code, qr_path)
-        utils.create_solution_side(song['name'], song['artist'], song['year'], release_years, sol_path, card_label=card_label)
+        utils.create_solution_side(song['name'], song['artist'], song['year'], release_years, sol_path)
         if (i + 1) % 20 == 0:
             print(f"  Progress: {i+1}/{len(songs)}...")
 
@@ -161,11 +164,5 @@ if __name__ == "__main__":
 
     print(f"Using client id {CLIENT_ID} to fetch playlist url {PLAYLIST_URL}...")
     print(f"Ink saving mode: {db['ink_saving_mode']}, Draw border: {db['card_draw_border']}, Label: {db['card_label']}\n")
-
-    if args.fetch:
-        json_file = os.path.join(OUTPUT_DIR, "hitster_cards", "songs.json")
-        if os.path.exists(json_file):
-            os.remove(json_file)
-            print(f"Removed existing {json_file}")
 
     generate_hitster_cards(db, PLAYLIST_URL, CLIENT_ID, CLIENT_SECRET, fetch=args.fetch, card_label=db['card_label'])
